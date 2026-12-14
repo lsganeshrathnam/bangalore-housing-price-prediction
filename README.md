@@ -3,6 +3,8 @@
 
 This project predicts housing prices in Bangalore using various regression models. It involves cleaning and processing real-world housing data, engineering relevant features, handling outliers, and training machine learning models to make accurate price predictions.
 
+Built during my data science internship at Knowledge Solutions India.
+
 ## 📁 Dataset
 
 The dataset used is `Bengaluru_House_Data.csv`, which contains details such as:
