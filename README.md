@@ -23,7 +23,7 @@ The dataset used is `Bengaluru_House_Data.csv`, which contains details such as:
 - **Feature Engineering:** Extracted numeric BHK and square footage, and derived useful metrics like price per square foot.
 - **Outlier Removal:** Removed data points with unrealistic room sizes or prices.
 - **Encoding:** Label and one-hot encoding for categorical data.
-- **Modeling:** Trained and compared models like Linear Regression, Decision Tree, Random Forest, and XGBoost.
+- **Modeling:** Trained an XGBoost regressor on an 80/20 train-test split.
 - **Saving Artifacts:** Final model and categorical metadata saved using `pickle` and `json`.
 
 ## 🛠 Technologies Used
@@ -50,6 +50,15 @@ The dataset used is `Bengaluru_House_Data.csv`, which contains details such as:
 5. The trained model will be saved as:
    - `bangalore_price_model.pkl`
    - `columns.json`
+
+## 📊 Results
+
+XGBoost regressor, 80/20 split (`random_state=42`), 8,498 listings after cleaning and outlier removal (6,798 train / 1,700 test):
+
+| Metric | Test set |
+|---|---|
+| R² | 0.836 |
+| MAE | 21.5 lakhs |
 
 ## 📈 Output
 
