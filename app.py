@@ -1,54 +1,78 @@
 from flask import Flask, request, jsonify
 import pickle
 import json
-import numpy as np
+import pandas as pd
 
 app = Flask(__name__)
 
-# Load model and columns
+# Load the model, its feature columns, and the preprocessing fitted during training
 model = pickle.load(open("bangalore_price_model.pkl", "rb"))
-data_columns = json.load(open("columns.json", "r"))
+data_columns = json.load(open("columns.json", "r"))["data_columns"]
+pre = pickle.load(open("preprocessing.pkl", "rb"))
+
+known_locations = set(pre["location_encoder"].classes_)
+known_availability = set(pre["availability_encoder"].classes_)
+known_area_types = set(pre["area_type_encoder"].classes_)
+
+
+def build_features(data):
+    """Turn a request into the exact feature row the model was trained on."""
+    sqft = float(data["sqft"])
+    bath = float(data["bath"])
+    bhk = float(data["bhk"])
+
+    # Training grouped rare locations into "Other", so unknown ones map there too
+    location = str(data["location"]).strip()
+    location_used = location if location in known_locations else "Other"
+
+    availability = data.get("availability", pre["defaults"]["availability"])
+    area_type = data.get("area_type", pre["defaults"]["area_type"])
+    if availability not in known_availability:
+        raise ValueError(f"unknown availability: {availability!r}")
+    if area_type not in known_area_types:
+        raise ValueError(f"unknown area_type: {area_type!r}")
+
+    # Same label encoding + one-hot encoding as the training script
+    categories = pd.DataFrame({
+        "availability": pre["availability_encoder"].transform([availability]),
+        "area_type": pre["area_type_encoder"].transform([area_type]),
+        "location": pre["location_encoder"].transform([location_used]),
+    })
+    encoded = pre["onehot_encoder"].transform(categories).toarray()
+
+    # Same scaling of the numeric features as the training script
+    numeric = pd.DataFrame([[sqft, bhk, bath]], columns=["sqft", "bhk", "bath"])
+    scaled = pre["scaler"].transform(numeric)
+
+    row = list(scaled[0]) + list(encoded[0])
+    return pd.DataFrame([row], columns=data_columns), location_used
+
 
 @app.route("/")
 def home():
     return "Bangalore House Price Prediction API Running"
 
+
 @app.route("/predict", methods=["POST"])
 def predict():
-    data = request.json
+    data = request.get_json(silent=True) or {}
 
-    sqft = data["sqft"]
-    bath = data["bath"]
-    bhk = data["bhk"]
-    location = data["location"]
+    missing = [k for k in ("sqft", "bath", "bhk", "location") if k not in data]
+    if missing:
+        return jsonify({"error": f"missing fields: {', '.join(missing)}"}), 400
 
-    # Load correct columns
-    with open("columns.json", "r") as f:
-        columns = json.load(f)["data_columns"]
+    try:
+        features, location_used = build_features(data)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
 
-    x = np.zeros(len(columns))
-
-    # Fill numeric values
-    if "sqft" in columns:
-        x[columns.index("sqft")] = sqft
-    if "bath" in columns:
-        x[columns.index("bath")] = bath
-    if "bhk" in columns:
-        x[columns.index("bhk")] = bhk
-
-    # Handle encoded features (IMPORTANT)
-    # Your model uses OneHotEncoder → feature names like:
-    # availability_x, area_type_y, location_z
-
-    # Try to find matching location column
-    for col in columns:
-        if f"location_{location}" in col:
-            x[columns.index(col)] = 1
-
-    prediction = model.predict([x])[0]
+    prediction = model.predict(features)[0]
 
     return jsonify({
-        "predicted_price_lakhs": float(round(prediction, 2))
+        "predicted_price_lakhs": round(float(prediction), 2),
+        "location_used": location_used,
     })
+
+
 if __name__ == "__main__":
     app.run(debug=True)

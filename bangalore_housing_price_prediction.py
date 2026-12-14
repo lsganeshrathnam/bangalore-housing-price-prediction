@@ -111,6 +111,12 @@ housing_clean = housing_clean[housing_clean.bath < housing_clean.bhk + 2]
 price = housing_clean["price"]
 housing_clean.drop(["price", "price_per_sqft", "sqft_per_bhk", "balcony"], axis=1, inplace=True)
 
+# Most common values, used by the API when a request leaves these out
+defaults = {
+    "availability": housing_clean["availability"].mode()[0],
+    "area_type": housing_clean["area_type"].mode()[0],
+}
+
 # Encode categorical variables
 le1, le2, le3 = LabelEncoder(), LabelEncoder(), LabelEncoder()
 housing_clean["availability"] = le1.fit_transform(housing_clean["availability"])
@@ -148,3 +154,16 @@ columns = {
 
 with open("columns.json", "w") as f:
     json.dump(columns, f)
+
+# Save the fitted preprocessing so the API transforms requests exactly as in training
+preprocessing = {
+    "availability_encoder": le1,
+    "area_type_encoder": le2,
+    "location_encoder": le3,
+    "onehot_encoder": ohe,
+    "scaler": scaler,
+    "defaults": defaults,
+}
+
+with open("preprocessing.pkl", "wb") as f:
+    pickle.dump(preprocessing, f)
